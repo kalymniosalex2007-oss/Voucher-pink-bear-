@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pink Bear Gift Cards | Δωροκάρτες</title>
+<meta name="description" content="Χάρισε ένα Pink Bear. Δες το υπόλοιπο της δωροκάρτας σου.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pb.css">
+<style>
+.gc{background:linear-gradient(135deg,#ff2fa6,#a10b63);color:#fff;border-radius:24px;padding:26px;box-shadow:0 14px 40px rgba(208,18,124,.35);margin:18px 0;position:relative;overflow:hidden}
+.gc::after{content:"🐻";position:absolute;right:-10px;bottom:-24px;font-size:120px;opacity:.15}
+.gc small{opacity:.85;text-transform:uppercase;letter-spacing:.08em}.gc .amt{font:400 clamp(40px,12vw,64px)/1 'Archivo Black',Impact,sans-serif}
+.gc .code{font:700 20px monospace;letter-spacing:.08em;background:rgba(0,0,0,.25);display:inline-block;padding:6px 12px;border-radius:10px;margin-top:12px}
+.gc q{display:block;margin-top:12px;font-style:italic}
+.gc.v{filter:grayscale(1);opacity:.7}
+</style></head>
+<body>
+<header><a href="./">← Pink Bear</a></header>
+<main>
+<div class="card"><h1>Gift Cards</h1><p>Χάρισε ένα Pink Bear! Η δωροκάρτα εκδίδεται στο κατάστημα (Πέτρου Ράλλη 122, Νίκαια) και παίρνεις έναν προσωπικό κωδικό και σύνδεσμο, να τον στείλεις σε όποιον θέλεις. Ο παραλήπτης τη δείχνει στο ταμείο και εξαργυρώνεται σε μία ή περισσότερες επισκέψεις μέχρι να εξαντληθεί το υπόλοιπο.</p>
+<a class="btn" href="tel:2161008246">📞 Ρώτα μας: 216 1008246</a></div>
+<div class="card"><h2>Έλεγχος δωροκάρτας</h2><label>Κωδικός<input id="c" placeholder="GC-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"></label><button class="btn" id="go">Δες το υπόλοιπο</button><div id="out"></div></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur=c=>(c/100).toLocaleString('el-GR',{style:'currency',currency:'EUR'});
+if(!window.PB||!window.supabase||PB.url.includes('YOUR_')){$('#out').innerHTML='<div class="msg">Ο έλεγχος δεν έχει ρυθμιστεί ακόμα.</div>'}
+else{
+const sb=supabase.createClient(PB.url,PB.anon);
+async function check(){const code=$('#c').value.trim().toUpperCase();if(code.length<8)return;history.replaceState(null,'','#'+code);$('#out').innerHTML='<p class="mut">Έλεγχος…</p>';
+const {data,error}=await sb.rpc('gift_balance',{p_code:code});
+if(error)return $('#out').innerHTML=`<div class="msg err">${esc(error.message)}</div>`;
+const g=data&&data[0];if(!g)return $('#out').innerHTML='<div class="msg err">Δεν βρέθηκε δωροκάρτα με αυτόν τον κωδικό.</div>';
+$('#out').innerHTML=`<div class="gc${g.voided?' v':''}"><small>Pink Bear Gift Card</small><div class="amt">${g.voided?'Ακυρωμένη':eur(g.balance_cents)}</div><small>${g.voided?'':'διαθέσιμο υπόλοιπο από '+eur(g.initial_cents)}</small>
+${g.recipient?`<div style="margin-top:10px">Για: <b>${esc(g.recipient)}</b></div>`:''}${g.message?`<q>${esc(g.message)}</q>`:''}<div class="code">${esc(code)}</div></div>
+<p class="mut">Δείξε αυτή την οθόνη ή τον κωδικό στο ταμείο.</p><div class="row"><button class="btn o" id="cp">Αντιγραφή συνδέσμου</button>${navigator.share?'<button class="btn" id="sh">Κοινοποίηση</button>':''}</div>`;
+$('#cp').onclick=()=>navigator.clipboard.writeText(location.href);
+if($('#sh'))$('#sh').onclick=()=>navigator.share({title:'Pink Bear Gift Card',text:'Σου χαρίζω ένα Pink Bear! ',url:location.href}).catch(()=>{})}
+$('#go').onclick=check;$('#c').onkeydown=e=>{if(e.key==='Enter')check()};
+const h=decodeURIComponent(location.hash.slice(1));if(h){$('#c').value=h;check()}
+}
+</script></body></html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>Pink Bear Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pb.css"></head>
+<body><header><a href="./">Pink Bear Admin</a></header>
+<main id="app"><p>Φόρτωση…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tel=v=>{let d=String(v).replace(/\D/g,'');if(d.startsWith('0030'))d=d.slice(4);else if(d.startsWith('30')&&d.length==12)d=d.slice(2);return d},mail=d=>`p${d}@pinkbear-coffee.gr`;
+const app=$('#app'),fd=d=>new Date(d).toLocaleString('el-GR',{timeZone:'Europe/Athens',dateStyle:'short',timeStyle:'short'});
+const tbl=(h,r)=>`<table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.join('')||`<tr><td colspan="${h.length}" class="mut">Καμία εγγραφή.</td></tr>`}</tbody></table>`;
+if(!window.PB||!window.supabase||PB.url.includes('YOUR_')){app.innerHTML='<div class="card">Δεν έχει ρυθμιστεί το config.js (δες SETUP.md).</div>'}
+else{
+const sb=supabase.createClient(PB.url,PB.anon);let cur=null,selClick=null;
+function login(m){app.innerHTML=`<div class="card"><h2>Σύνδεση διαχειριστή</h2><label>Κινητό<input id="em" type="tel" autocomplete="tel"></label><label>Κωδικός<input id="pw" type="password" autocomplete="current-password"></label><button class="btn" id="go">Σύνδεση</button><div id="m">${m?`<div class="msg err">${esc(m)}</div>`:''}</div></div>`;
+$('#go').onclick=async()=>{const r=await sb.auth.signInWithPassword({email:mail(tel($('#em').value)),password:$('#pw').value});if(r.error)login(r.error.message)}}
+async function gate(user){const {data}=await sb.from('admins').select('user_id').eq('user_id',user.id).maybeSingle();
+if(!data){app.innerHTML=`<div class="card"><h2>Δεν έχεις πρόσβαση</h2><p>Αυτός ο λογαριασμός δεν είναι διαχειριστής.</p><button class="btn" id="lo">Αποσύνδεση</button></div>`;$('#lo').onclick=()=>sb.auth.signOut();return}
+dash()}
+function dash(){app.innerHTML=`<div class="card"><h2>Πελάτες</h2><div class="row"><input id="q" placeholder="Όνομα, email, τηλέφωνο ή κωδικός" style="flex:1;margin:0"><label class="row"><input type="checkbox" id="rdy" style="width:auto;margin:0"> Μόνο 7/7</label><button class="btn" id="sr">Αναζήτηση</button></div><div class="tw" id="cl" style="margin-top:12px"></div></div>
+<div id="det"></div><div class="card"><h2>Αναμένουν επιβεβαίωση (efood clicks)</h2><div class="tw" id="pc"></div></div>
+<div class="card"><h2>Δωροκάρτες</h2><h3>Έκδοση νέας</h3>
+<div class="row"><input id="g_a" type="number" min="1" max="500" step="0.5" placeholder="Ποσό €" style="width:120px"><input id="g_r" placeholder="Για (όνομα, προαιρετικό)" maxlength="60" style="flex:1"></div>
+<input id="g_m" placeholder="Μήνυμα (προαιρετικό)" maxlength="300"><button class="btn" id="g_go">Έκδοση δωροκάρτας</button><div id="g_out"></div>
+<h3 style="margin-top:20px">Εξαργύρωση / ακύρωση</h3><div class="row"><input id="g_c" placeholder="Κωδικός GC-XXXX-XXXX-XXXX" style="flex:1"><button class="btn o" id="g_look">Έλεγχος</button></div><div id="g_res"></div>
+<h3 style="margin-top:20px">Πρόσφατες</h3><div class="tw" id="g_list"></div></div>
+<div class="card"><h2>Ιστορικό ενεργειών</h2><div class="tw" id="lg"></div></div><button class="btn o" id="lo">Αποσύνδεση</button>`;
+$('#lo').onclick=()=>sb.auth.signOut();$('#sr').onclick=list;gbind();$('#q').onkeydown=e=>{if(e.key==='Enter')list()};$('#rdy').onchange=list;refresh()}
+async function refresh(){list();pending();logs();gifts();if(cur)open(cur)}
+async function list(){let q=sb.from('card_balances').select('*').order('created_at',{ascending:false}).limit(100);const t=$('#q').value.replace(/[,()%*\\]/g,'').trim();
+if(t)q=q.or(`full_name.ilike.%${t}%,email.ilike.%${t}%,phone.ilike.%${t}%,customer_code.ilike.%${t}%`);if($('#rdy').checked)q=q.gte('balance',7);
+const {data,error}=await q;$('#cl').innerHTML=error?`<div class="msg err">${esc(error.message)}</div>`:tbl(['Πελάτης','Κωδικός','Τηλέφωνο','Σφραγίδες',''],(data||[]).map(c=>`<tr><td>${esc(c.full_name)}</td><td>${esc(c.customer_code)}</td><td>${esc(c.phone)}</td><td class="pkt">${Math.min(c.balance,7)}/7${c.balance>=7?' 🎁':''}</td><td><button class="btn o" data-o="${c.customer_id}">Άνοιγμα</button></td></tr>`));
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{selClick=null;open(b.dataset.o);$('#det').scrollIntoView({behavior:'smooth'})})}
+async function pending(){const {data,error}=await sb.from('referral_clicks').select('id,clicked_at,customer_id,profiles(full_name,customer_code,email)').is('stamp_event_id',null).order('clicked_at',{ascending:false}).limit(50);
+$('#pc').innerHTML=error?`<div class="msg err">${esc(error.message)}</div>`:tbl(['Ώρα','Πελάτης','',],(data||[]).map(r=>`<tr><td>${fd(r.clicked_at)}</td><td>${esc(r.profiles?.full_name)} <span class="mut">${esc(r.profiles?.customer_code)}</span></td><td><button class="btn o" data-c="${r.id}" data-p="${r.customer_id}">Επιβεβαίωση παραγγελίας</button></td></tr>`));
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{selClick=b.dataset.c;open(b.dataset.p);$('#det').scrollIntoView({behavior:'smooth'})})}
+async function logs(){const {data,error}=await sb.from('admin_log').select('*').order('created_at',{ascending:false}).limit(100);
+$('#lg').innerHTML=error?`<div class="msg err">${esc(error.message)}</div>`:tbl(['Ώρα','Διαχειριστής','Ενέργεια','Λεπτομέρειες'],(data||[]).map(l=>`<tr><td>${fd(l.created_at)}</td><td>${esc(l.admin_email)}</td><td>${esc(l.action)}</td><td class="mut">${esc(JSON.stringify(l.details))}</td></tr>`))}
+async function act(fn,args){const {error}=await sb.rpc(fn,args);if(error){alert(error.message);return false}return true}
+const eur=c=>(c/100).toLocaleString('el-GR',{style:'currency',currency:'EUR'}),glink=c=>location.href.split('admin.html')[0]+'gift.html#'+c;
+async function gifts(){const {data,error}=await sb.from('gift_card_balances').select('*').order('created_at',{ascending:false}).limit(50);
+$('#g_list').innerHTML=error?`<div class="msg err">${esc(error.message)}</div>`:tbl(['Κωδικός','Για','Αρχικό','Υπόλοιπο',''],(data||[]).map(g=>`<tr><td>${esc(g.code)}</td><td>${esc(g.recipient)}</td><td>${eur(g.initial_cents)}</td><td class="pkt">${eur(g.balance_cents)}</td><td>${g.voided_at?'Ακυρωμένη':''}</td></tr>`))}
+function gbind(){$('#g_go').onclick=async()=>{const c=Math.round(parseFloat(String($('#g_a').value).replace(',','.'))*100);if(!(c>=100&&c<=50000))return alert('Ποσό από 1 έως 500 €.');
+const {data,error}=await sb.rpc('admin_issue_gift',{p_cents:c,p_recipient:$('#g_r').value.trim()||null,p_message:$('#g_m').value.trim()||null});if(error)return alert(error.message);
+$('#g_out').innerHTML=`<div class="msg">Δωροκάρτα ${eur(c)} · Κωδικός: <b>${esc(data)}</b><br><span class="mut">${esc(glink(data))}</span><br><button class="btn o" id="g_cp" style="margin-top:8px">Αντιγραφή συνδέσμου</button></div>`;
+$('#g_cp').onclick=()=>navigator.clipboard.writeText(glink(data));$('#g_a').value='';$('#g_r').value='';$('#g_m').value='';logs();gifts()};
+$('#g_look').onclick=async()=>{const code=$('#g_c').value.trim().toUpperCase();const {data,error}=await sb.from('gift_card_balances').select('*').eq('code',code).maybeSingle();
+if(error||!data)return $('#g_res').innerHTML='<div class="msg err">Δεν βρέθηκε.</div>';
+$('#g_res').innerHTML=`<div class="msg">${esc(data.recipient||'')} · Υπόλοιπο <b>${eur(data.balance_cents)}</b> από ${eur(data.initial_cents)}${data.voided_at?' · <b>ΑΚΥΡΩΜΕΝΗ</b>':''}</div>${data.voided_at?'':`<div class="row"><input id="g_x" type="number" min="0.01" step="0.01" placeholder="Ποσό εξαργύρωσης €" style="width:190px"><button class="btn" id="g_rd">Εξαργύρωση</button><button class="btn o" id="g_vd">Ακύρωση κάρτας</button></div>`}`;
+if($('#g_rd'))$('#g_rd').onclick=async()=>{const c=Math.round(parseFloat(String($('#g_x').value).replace(',','.'))*100);if(!(c>0))return alert('Βάλε ποσό.');if(!confirm(`Εξαργύρωση ${eur(c)};`))return;
+const r=await sb.rpc('admin_redeem_gift',{p_code:code,p_cents:c});if(r.error)return alert(r.error.message);alert('Νέο υπόλοιπο: '+eur(r.data));$('#g_look').onclick();gifts();logs()};
+if($('#g_vd'))$('#g_vd').onclick=async()=>{const why=prompt('Αιτία ακύρωσης (τουλάχιστον 3 χαρακτήρες):');if(!why)return;const r=await sb.rpc('admin_void_gift',{p_code:code,p_reason:why});if(r.error)return alert(r.error.message);$('#g_look').onclick();gifts();logs()}}}
+async function open(id){cur=id;const [b,e,c]=await Promise.all([sb.from('card_balances').select('*').eq('customer_id',id).single(),
+sb.from('stamp_events').select('*').eq('customer_id',id).order('created_at',{ascending:false}).limit(100),
+sb.from('referral_clicks').select('*').eq('customer_id',id).order('clicked_at',{ascending:false}).limit(50)]);
+if(b.error){$('#det').innerHTML=`<div class="msg err">${esc(b.error.message)}</div>`;return}
+const p=b.data,cl=c.data||[],un=cl.filter(x=>!x.stamp_event_id);
+$('#det').innerHTML=`<div class="card"><h2>${esc(p.full_name)} · ${esc(p.customer_code)}</h2>
+<p class="mut">${esc(p.phone)}</p><p><span class="pkt">Υπόλοιπο: ${p.balance} σφραγίδες (${Math.min(p.balance,7)}/7)</span> · Δώρα διαθέσιμα: ${Math.floor(p.balance/7)} · Εξαργυρώσεις: ${p.redemptions}</p>
+<h3>Προσθήκη σφραγίδας (μία ανά επιβεβαιωμένη αγορά)</h3>
+<div class="row"><select id="s_src" style="width:auto"><option value="store">Κατάστημα</option><option value="efood">efood</option></select><input id="s_ref" placeholder="Αρ. παραγγελίας (υποχρεωτικό για efood)" style="flex:1"></div>
+<select id="s_clk"><option value="">— Χωρίς σύνδεση με click —</option>${un.map(x=>`<option value="${x.id}"${x.id===selClick?' selected':''}>Click ${fd(x.clicked_at)}</option>`).join('')}</select>
+<input id="s_note" placeholder="Σημείωση (προαιρετικό, φαίνεται και στον πελάτη τεχνικά)"><button class="btn" id="s_go">Προσθήκη σφραγίδας</button>
+<h3 style="margin-top:20px">Διόρθωση (π.χ. -1 για λάθος)</h3><div class="row"><input id="c_q" type="number" min="-20" max="20" value="-1" style="width:90px"><input id="c_r" placeholder="Αιτία (υποχρεωτική)" style="flex:1"><button class="btn o" id="c_go">Καταχώριση</button></div>
+<h3 style="margin-top:20px">Εξαργύρωση δώρου</h3><div class="row"><input id="r_n" placeholder="Σημείωση (προαιρετικό)" style="flex:1"><button class="btn" id="r_go" ${p.balance<7?'disabled':''}>Εξαργύρωση (-7)</button></div>
+<h3 style="margin-top:20px">Αλλαγή κωδικού πελάτη</h3><div class="row"><input id="pw_n" placeholder="Νέος κωδικός (8+ χαρακτήρες)" style="flex:1"><button class="btn o" id="pw_go">Αλλαγή κωδικού</button></div></div>
+<div class="card"><h3>Ιστορικό σφραγίδων</h3><div class="tw">${tbl(['Ώρα','Τύπος','Πηγή','Παραγγελία','Σημείωση'],(e.data||[]).map(x=>`<tr><td>${fd(x.created_at)}</td><td>${esc(x.kind)} ${x.kind=='correction'?esc(x.qty):''}</td><td>${esc(x.source)}</td><td>${esc(x.order_ref)}</td><td>${esc(x.note)}</td></tr>`))}</div>
+<h3>Referral clicks</h3><div class="tw">${tbl(['Ώρα','Κατάσταση'],cl.map(x=>`<tr><td>${fd(x.clicked_at)}</td><td>${x.stamp_event_id?'Συσχετίστηκε με σφραγίδα':'Αναμένει'}</td></tr>`))}</div></div>`;
+$('#s_go').onclick=async()=>{const src=$('#s_src').value,ref=$('#s_ref').value.trim();if(src=='efood'&&!ref)return alert('Βάλε αριθμό παραγγελίας efood.');
+if(await act('admin_add_stamp',{p_customer:id,p_source:src,p_order_ref:ref||null,p_note:$('#s_note').value.trim()||null,p_click:$('#s_clk').value||null})){selClick=null;refresh()}};
+$('#c_go').onclick=async()=>{const q=+$('#c_q').value,r=$('#c_r').value.trim();if(!q||r.length<3)return alert('Βάλε ποσότητα και αιτία.');if(confirm(`Διόρθωση ${q} σφραγίδων;`)&&await act('admin_correct',{p_customer:id,p_qty:q,p_reason:r}))refresh()};
+$('#r_go').onclick=async()=>{if(confirm('Εξαργύρωση δώρου; Αφαιρούνται 7 σφραγίδες.')&&await act('admin_redeem',{p_customer:id,p_note:$('#r_n').value.trim()||null}))refresh()};
+$('#pw_go').onclick=async()=>{const w=$('#pw_n').value;if(w.length<8)return alert('Τουλάχιστον 8 χαρακτήρες.');if(confirm('Αλλαγή κωδικού του πελάτη;')&&await act('admin_reset_password',{p_customer:id,p_password:w})){$('#pw_n').value='';alert('Ο κωδικός άλλαξε. Πες τον στον πελάτη.')}}}
+sb.auth.onAuthStateChange((ev,s)=>{setTimeout(()=>{cur=null;s?gate(s.user):login()},0)});
+}
+</script></body></html>
